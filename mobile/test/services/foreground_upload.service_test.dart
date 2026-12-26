@@ -80,6 +80,7 @@ void main() {
         cancelToken: any(named: 'cancelToken'),
         onProgress: any(named: 'onProgress'),
         logContext: any(named: 'logContext'),
+        checksum: any(named: 'checksum'),
       ),
     ).thenAnswer((invocation) async {
       final fields = invocation.namedArguments[#fields] as Map<String, String>;
@@ -99,6 +100,7 @@ void main() {
         cancelToken: any(named: 'cancelToken'),
         onProgress: any(named: 'onProgress'),
         logContext: any(named: 'logContext'),
+        checksum: any(named: 'checksum'),
       ),
     ).thenAnswer((invocation) async {
       captured.add(invocation.namedArguments[#originalFileName] as String);

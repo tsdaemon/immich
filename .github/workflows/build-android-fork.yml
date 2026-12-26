@@ -1,0 +1,87 @@
+name: Build Fork Android APK
+
+on:
+  push:
+    branches:
+      - 'feat/resumable-uploads'
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: 'PR_NUMBER suffix (empty = standard app.alextran.immich)'
+        required: false
+        default: '34209'
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  MISE_ENV: ci
+
+jobs:
+  build-android-apk:
+    name: Test & Build Android Release APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Restore Rust Cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.rustup/toolchains
+            ~/.rustup/update-hashes
+            ~/.cargo/bin
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: fork-mobile-rust-${{ runner.os }}-${{ hashFiles('native/crates/native_core_ffi/rust-toolchain.toml', 'native/Cargo.lock') }}
+          restore-keys: |
+            fork-mobile-rust-${{ runner.os }}-
+
+      - name: Setup Mise
+        uses: immich-app/devtools/actions/use-mise@629baec27565830046eb5b8ae70fbed4724ee3f5 # use-mise-action-v3.2.6
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          working_directory: ./mobile
+          cache: true
+
+      - name: Restore Gradle Cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            mobile/android/.gradle
+          key: fork-mobile-gradle-${{ runner.os }}-${{ hashFiles('mobile/android/gradle/libs.versions.toml', 'mobile/android/app/build.gradle') }}
+          restore-keys: |
+            fork-mobile-gradle-${{ runner.os }}-
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          packages: ''
+
+      - name: Install dependencies
+        run: mise //mobile:install:ci
+
+      - name: Perform codegen
+        run: mise //mobile:codegen
+
+      - name: Run upload unit tests
+        working-directory: ./mobile
+        run: flutter test test/repositories/upload_repository_test.dart test/services/foreground_upload.service_test.dart
+
+      - name: Build Android Release APK (arm64)
+        working-directory: ./mobile
+        env:
+          PR_NUMBER: ${{ inputs.pr_number != '' && inputs.pr_number || '34209' }}
+        run: flutter build apk --release --target-platform android-arm64
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: immich-resumable-arm64-apk
+          path: mobile/build/app/outputs/flutter-apk/*.apk
